@@ -22,7 +22,7 @@ class FakeClock:
 
 
 class SwitchMonitorTests(unittest.TestCase):
-    def test_emits_initial_and_changed_snapshots_only(self):
+    def test_emits_initial_and_changed_snapshots(self):
         clock = FakeClock()
         reports = iter(["state A", "state A", "state B", "state B"])
         output = []
@@ -35,6 +35,18 @@ class SwitchMonitorTests(unittest.TestCase):
         self.assertEqual(sum(line == "state A" for line in output), 1)
         self.assertEqual(sum(line == "state B" for line in output), 1)
         self.assertEqual(sum(line.startswith("[") for line in output), 2)
+
+    def test_emits_periodic_heartbeat_for_unchanged_state(self):
+        clock = FakeClock()
+        output = []
+        count = monitor.run_monitor(
+            lambda: "stable state", interval=0.5, duration=2.1, heartbeat=1.0,
+            clock=clock, sleep=clock.sleep,
+            timestamp_fn=lambda: "2026-11-27T18:00:00+01:00", emit=output.append,
+        )
+        self.assertEqual(count, 5)
+        self.assertEqual(output.count("stable state"), 3)
+        self.assertEqual(sum(line.startswith("[") for line in output), 3)
 
     def test_device_line_change_is_reported_even_if_aggregate_stays_unknown(self):
         clock = FakeClock()
@@ -60,11 +72,14 @@ class SwitchMonitorTests(unittest.TestCase):
         self.assertIn("SW_TABLET_MODE aggregate: laptop", snapshot)
         self.assertIn("Platform tablet_mode aggregate: tablet", snapshot)
 
-    def test_rejects_non_positive_interval_or_duration(self):
-        with self.assertRaises(ValueError):
-            monitor.run_monitor(lambda: "", interval=0, duration=1)
-        with self.assertRaises(ValueError):
-            monitor.run_monitor(lambda: "", interval=1, duration=0)
+    def test_rejects_non_positive_interval_duration_or_heartbeat(self):
+        for kwargs in (
+            {"interval": 0, "duration": 1},
+            {"interval": 1, "duration": 0},
+            {"interval": 1, "duration": 1, "heartbeat": 0},
+        ):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                monitor.run_monitor(lambda: "", **kwargs)
 
     def test_samples_once_when_duration_is_shorter_than_interval(self):
         clock = FakeClock()
