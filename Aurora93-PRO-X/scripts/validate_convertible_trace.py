@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Validate a recorded Laptop -> Tablet -> Laptop switch trace offline.
-
-This tool reads a Stage 114/115 monitor trace only. It never accesses input
-or sysfs devices and never changes the desktop mode.
-"""
+"""Validate a recorded Laptop -> Tablet -> Laptop switch trace offline."""
 from __future__ import annotations
 
 import argparse
@@ -20,6 +16,7 @@ SWITCH_INVENTORY = "Switch capability inventory:"
 PLATFORM_AGGREGATE = "Platform tablet_mode aggregate:"
 PLATFORM_INVENTORY = "Platform tablet_mode inventory:"
 EXPECTED_SEQUENCE = ("laptop", "tablet", "laptop")
+DEFAULT_MIN_DWELL_SECONDS = 2.0
 
 
 @dataclass(frozen=True)
@@ -126,7 +123,23 @@ def _collapse(states: list[str | None]) -> tuple[str, ...]:
     return tuple(collapsed)
 
 
-def validate_trace(text: str) -> ValidationResult:
+def _observed_dwell_seconds(states: list[str | None], snapshots: list[Snapshot]) -> tuple[float, ...]:
+    """Measure each segment from its first to its last recorded same-state sample."""
+    if not states:
+        return ()
+    durations: list[float] = []
+    start = 0
+    for index in range(1, len(states)):
+        if states[index] != states[index - 1]:
+            durations.append((snapshots[index - 1].timestamp - snapshots[start].timestamp).total_seconds())
+            start = index
+    durations.append((snapshots[-1].timestamp - snapshots[start].timestamp).total_seconds())
+    return tuple(durations)
+
+
+def validate_trace(text: str, min_dwell_seconds: float = DEFAULT_MIN_DWELL_SECONDS) -> ValidationResult:
+    if min_dwell_seconds <= 0:
+        raise ValueError("minimum dwell time must be greater than zero")
     try:
         snapshots = parse_trace(text)
     except ValueError as exc:
@@ -172,23 +185,42 @@ def validate_trace(text: str) -> ValidationResult:
             "REJECTED", len(snapshots), switch_sequence, platform_sequence,
             "sources did not agree in every recorded snapshot",
         )
+
+    dwell = _observed_dwell_seconds(switch_states, snapshots)
+    if any(duration < min_dwell_seconds for duration in dwell):
+        labels = ("laptop", "tablet", "laptop")
+        detail = "; ".join(
+            f"{label}={duration:.3f}s" for label, duration in zip(labels, dwell)
+        )
+        return ValidationResult(
+            "INCOMPLETE", len(snapshots), switch_sequence, platform_sequence,
+            f"insufficient observed dwell (minimum {min_dwell_seconds:.3f}s per state): {detail}; "
+            "capture must include periodic heartbeat samples while each state remains stable",
+        )
+
+    labels = ("laptop", "tablet", "laptop")
+    detail = "; ".join(f"{label}={duration:.3f}s" for label, duration in zip(labels, dwell))
     return ValidationResult(
         "PASS", len(snapshots), switch_sequence, platform_sequence,
-        "both complete sources agree on laptop -> tablet -> laptop",
+        f"both complete sources agree on laptop -> tablet -> laptop; observed holds: {detail}",
     )
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trace", type=Path, help="monitor trace file created by monitor_convertible_switch.py")
+    parser.add_argument("--min-dwell-seconds", type=float, default=DEFAULT_MIN_DWELL_SECONDS,
+                        help="minimum observed duration for each of the three states (default: 2)")
     args = parser.parse_args(argv)
+    if args.min_dwell_seconds <= 0:
+        parser.error("--min-dwell-seconds must be greater than zero")
     try:
         text = args.trace.read_text(encoding="utf-8")
     except OSError as exc:
         print(f"ERROR: cannot read trace ({type(exc).__name__})", file=sys.stderr)
         return 2
 
-    result = validate_trace(text)
+    result = validate_trace(text, min_dwell_seconds=args.min_dwell_seconds)
     sys.stdout.write(result.render())
     return {"PASS": 0, "INCOMPLETE": 1, "REJECTED": 2}[result.status]
 
