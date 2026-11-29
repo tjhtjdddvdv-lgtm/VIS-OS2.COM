@@ -234,3 +234,27 @@ hinge-сигнала и повторение цикла на DIGMA Citi 1804.
 
 Описание: `docs/SWITCH_TRACE_VALIDATION_RU.md`. Stage 116 не включает
 автоматическое переключение и не меняет Stage 101/102 UI.
+
+
+## Stage 117: проверка устойчивости переходов Laptop/Tablet
+
+Монитор теперь сохраняет не только начальное и изменившееся состояние, но и
+периодические heartbeat-снимки (по умолчанию раз в секунду). Временные метки
+содержат миллисекунды. Офлайн-валидатор требует минимум две секунды наблюдаемой
+стабильности для каждого из трёх состояний цикла laptop -> tablet -> laptop.
+
+    sudo python3 Aurora93-PRO-X/scripts/monitor_convertible_switch.py \
+      --interval 0.5 --heartbeat 1 --duration 180 \
+      | tee VIS_OS_CITI1804_SWITCH_TRACE.txt
+    python3 Aurora93-PRO-X/scripts/validate_convertible_trace.py \
+      VIS_OS_CITI1804_SWITCH_TRACE.txt
+    python3 Aurora93-PRO-X/tests/test_monitor_convertible_switch.py
+    python3 Aurora93-PRO-X/tests/test_validate_convertible_trace.py
+
+Недостаточная длительность или отсутствие heartbeat дают INCOMPLETE. Даже PASS
+не включает Auto Mode: он подтверждает только согласованную запись двух
+источников с ограниченной точностью интервала опроса. Физическое движение
+DIGMA Citi 1804 необходимо подтвердить вручную и повторить несколько раз.
+
+Stage 117 не меняет Stage 101/102 UI, приложения, четыре рабочих пространства
+или обои Stage 103. ISO и физическое устройство не тестировались.
