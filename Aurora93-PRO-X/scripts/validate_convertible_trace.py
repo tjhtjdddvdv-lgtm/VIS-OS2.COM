@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import re
 import sys
 from dataclasses import dataclass
@@ -138,8 +139,8 @@ def _observed_dwell_seconds(states: list[str | None], snapshots: list[Snapshot])
 
 
 def validate_trace(text: str, min_dwell_seconds: float = DEFAULT_MIN_DWELL_SECONDS) -> ValidationResult:
-    if min_dwell_seconds <= 0:
-        raise ValueError("minimum dwell time must be greater than zero")
+    if not math.isfinite(min_dwell_seconds) or min_dwell_seconds <= 0:
+        raise ValueError("minimum dwell time must be finite and greater than zero")
     try:
         snapshots = parse_trace(text)
     except ValueError as exc:
@@ -212,8 +213,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--min-dwell-seconds", type=float, default=DEFAULT_MIN_DWELL_SECONDS,
                         help="minimum observed duration for each of the three states (default: 2)")
     args = parser.parse_args(argv)
-    if args.min_dwell_seconds <= 0:
-        parser.error("--min-dwell-seconds must be greater than zero")
+    if not math.isfinite(args.min_dwell_seconds) or args.min_dwell_seconds <= 0:
+        parser.error("--min-dwell-seconds must be finite and greater than zero")
     try:
         text = args.trace.read_text(encoding="utf-8")
     except OSError as exc:
