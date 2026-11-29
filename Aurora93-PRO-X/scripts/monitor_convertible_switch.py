@@ -28,39 +28,49 @@ def run_monitor(
     *,
     interval: float = 0.5,
     duration: float = 120.0,
+    heartbeat: float = 1.0,
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
-    timestamp_fn: Callable[[], str] = lambda: datetime.now().astimezone().isoformat(timespec="seconds"),
+    timestamp_fn: Callable[[], str] = lambda: datetime.now().astimezone().isoformat(timespec="milliseconds"),
     emit: Callable[[str], None] = print,
 ) -> int:
-    """Sample until duration expires; emit the first and changed reports.
+    """Sample until duration expires; emit changes and periodic stable samples.
 
-    Returns the number of snapshots taken. The function never writes to sysfs
-    or input devices; sample_fn is expected to perform read-only queries.
+    Returns the number of polls performed. A heartbeat records unchanged state
+    periodically so the offline validator can estimate how long each state was
+    continuously observed. The monitor never writes to sysfs or input devices.
     """
     if interval <= 0:
         raise ValueError("interval must be greater than zero")
     if duration <= 0:
         raise ValueError("duration must be greater than zero")
+    if heartbeat <= 0:
+        raise ValueError("heartbeat must be greater than zero")
 
     deadline = clock() + duration
     previous: tuple[str, ...] | None = None
+    last_emitted_at: float | None = None
     samples = 0
 
     while True:
         report = sample_fn().rstrip("\n")
         samples += 1
+        now = clock()
         signature = tuple(report.splitlines())
-        if signature != previous:
+        changed = signature != previous
+        heartbeat_due = (
+            last_emitted_at is not None and now - last_emitted_at >= heartbeat
+        )
+        if changed or heartbeat_due:
             emit(f"[{timestamp_fn()}] sample={samples}")
             emit(report)
             previous = signature
+            last_emitted_at = now
 
         remaining = deadline - clock()
         if remaining <= 0:
             break
-        delay = min(interval, remaining)
-        sleep(delay)
+        sleep(min(interval, remaining))
         if clock() >= deadline:
             break
 
@@ -75,11 +85,15 @@ def main(argv: list[str] | None = None) -> int:
                         help="poll interval in seconds (default: 0.5)")
     parser.add_argument("--duration", type=float, default=120.0,
                         help="capture duration in seconds (default: 120)")
+    parser.add_argument("--heartbeat", type=float, default=1.0,
+                        help="emit unchanged state at least this often in seconds (default: 1)")
     args = parser.parse_args(argv)
     if args.interval <= 0:
         parser.error("--interval must be greater than zero")
     if args.duration <= 0:
         parser.error("--duration must be greater than zero")
+    if args.heartbeat <= 0:
+        parser.error("--heartbeat must be greater than zero")
 
     # Keep the existing EVIOCGSW implementation as the single source of truth.
     from probe_convertible_switch_state import collect_report as collect_switch_report
@@ -95,6 +109,7 @@ def main(argv: list[str] | None = None) -> int:
             ),
             interval=args.interval,
             duration=args.duration,
+            heartbeat=args.heartbeat,
         )
     except KeyboardInterrupt:
         print("Capture interrupted by user.", file=sys.stderr)
@@ -103,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: switch sampling failed: {type(exc).__name__}", file=sys.stderr)
         return 1
 
-    print(f"Capture completed: {count} sample(s).", file=sys.stderr)
+    print(f"Capture completed: {count} poll(s).", file=sys.stderr)
     return 0
 
 
