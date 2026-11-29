@@ -81,6 +81,15 @@ class SwitchMonitorTests(unittest.TestCase):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 monitor.run_monitor(lambda: "", **kwargs)
 
+    def test_rejects_non_finite_timing_values(self):
+        for kwargs in (
+            {"interval": float("nan"), "duration": 1},
+            {"interval": 1, "duration": float("inf")},
+            {"interval": 1, "duration": 1, "heartbeat": float("nan")},
+        ):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                monitor.run_monitor(lambda: "", **kwargs)
+
     def test_samples_once_when_duration_is_shorter_than_interval(self):
         clock = FakeClock()
         output = []
