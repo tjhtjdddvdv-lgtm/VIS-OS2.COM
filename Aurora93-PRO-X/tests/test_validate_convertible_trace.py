@@ -138,9 +138,10 @@ class ConvertibleTraceValidatorTests(unittest.TestCase):
         self.assertEqual(result.status, "INCOMPLETE")
         self.assertIn("before first snapshot", result.reason)
 
-    def test_rejects_non_positive_minimum_dwell(self):
-        with self.assertRaises(ValueError):
-            validator.validate_trace(stable_cycle(), min_dwell_seconds=0)
+    def test_rejects_non_positive_or_non_finite_minimum_dwell(self):
+        for value in (0, float("nan"), float("inf")):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                validator.validate_trace(stable_cycle(), min_dwell_seconds=value)
 
 
 if __name__ == "__main__":
