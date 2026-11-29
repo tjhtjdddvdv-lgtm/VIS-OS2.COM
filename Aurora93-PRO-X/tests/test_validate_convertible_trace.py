@@ -23,17 +23,36 @@ def snapshot(sample, switch, platform, switch_inventory="complete", platform_inv
     ))
 
 
+def stable_cycle():
+    rows = []
+    states = ("laptop", "laptop", "laptop", "tablet", "tablet", "tablet", "laptop", "laptop", "laptop")
+    for sample, state in enumerate(states, start=1):
+        rows.append(snapshot(sample, state, state))
+    return "\n".join(rows)
+
+
 class ConvertibleTraceValidatorTests(unittest.TestCase):
-    def test_accepts_matching_complete_laptop_tablet_laptop_cycle(self):
+    def test_accepts_matching_complete_cycle_with_minimum_observed_dwell(self):
+        result = validator.validate_trace(stable_cycle())
+        self.assertEqual(result.status, "PASS")
+        self.assertEqual(result.switch_sequence, ("laptop", "tablet", "laptop"))
+        self.assertEqual(result.platform_sequence, ("laptop", "tablet", "laptop"))
+        self.assertIn("laptop=2.000s", result.reason)
+        self.assertIn("tablet=2.000s", result.reason)
+
+    def test_incomplete_when_expected_cycle_has_no_heartbeat_dwell(self):
         trace = "\n".join((
             snapshot(1, "laptop", "laptop"),
             snapshot(2, "tablet", "tablet"),
             snapshot(3, "laptop", "laptop"),
         ))
         result = validator.validate_trace(trace)
-        self.assertEqual(result.status, "PASS")
-        self.assertEqual(result.switch_sequence, ("laptop", "tablet", "laptop"))
-        self.assertEqual(result.platform_sequence, ("laptop", "tablet", "laptop"))
+        self.assertEqual(result.status, "INCOMPLETE")
+        self.assertIn("insufficient observed dwell", result.reason)
+
+    def test_custom_minimum_dwell_is_enforced(self):
+        result = validator.validate_trace(stable_cycle(), min_dwell_seconds=2.5)
+        self.assertEqual(result.status, "INCOMPLETE")
 
     def test_rejects_source_disagreement(self):
         trace = "\n".join((
@@ -118,6 +137,10 @@ class ConvertibleTraceValidatorTests(unittest.TestCase):
         result = validator.validate_trace("unexpected preamble\n" + snapshot(1, "laptop", "laptop"))
         self.assertEqual(result.status, "INCOMPLETE")
         self.assertIn("before first snapshot", result.reason)
+
+    def test_rejects_non_positive_minimum_dwell(self):
+        with self.assertRaises(ValueError):
+            validator.validate_trace(stable_cycle(), min_dwell_seconds=0)
 
 
 if __name__ == "__main__":
