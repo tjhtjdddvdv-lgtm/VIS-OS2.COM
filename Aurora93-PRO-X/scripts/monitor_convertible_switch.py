@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 import time
 from datetime import datetime
@@ -40,12 +41,12 @@ def run_monitor(
     periodically so the offline validator can estimate how long each state was
     continuously observed. The monitor never writes to sysfs or input devices.
     """
-    if interval <= 0:
-        raise ValueError("interval must be greater than zero")
-    if duration <= 0:
-        raise ValueError("duration must be greater than zero")
-    if heartbeat <= 0:
-        raise ValueError("heartbeat must be greater than zero")
+    if not math.isfinite(interval) or interval <= 0:
+        raise ValueError("interval must be a finite value greater than zero")
+    if not math.isfinite(duration) or duration <= 0:
+        raise ValueError("duration must be a finite value greater than zero")
+    if not math.isfinite(heartbeat) or heartbeat <= 0:
+        raise ValueError("heartbeat must be a finite value greater than zero")
 
     deadline = clock() + duration
     previous: tuple[str, ...] | None = None
@@ -88,12 +89,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--heartbeat", type=float, default=1.0,
                         help="emit unchanged state at least this often in seconds (default: 1)")
     args = parser.parse_args(argv)
-    if args.interval <= 0:
-        parser.error("--interval must be greater than zero")
-    if args.duration <= 0:
-        parser.error("--duration must be greater than zero")
-    if args.heartbeat <= 0:
-        parser.error("--heartbeat must be greater than zero")
+    if not math.isfinite(args.interval) or args.interval <= 0:
+        parser.error("--interval must be finite and greater than zero")
+    if not math.isfinite(args.duration) or args.duration <= 0:
+        parser.error("--duration must be finite and greater than zero")
+    if not math.isfinite(args.heartbeat) or args.heartbeat <= 0:
+        parser.error("--heartbeat must be finite and greater than zero")
 
     # Keep the existing EVIOCGSW implementation as the single source of truth.
     from probe_convertible_switch_state import collect_report as collect_switch_report
