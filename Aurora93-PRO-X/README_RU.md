@@ -258,3 +258,22 @@ DIGMA Citi 1804 необходимо подтвердить вручную и п
 
 Stage 117 не меняет Stage 101/102 UI, приложения, четыре рабочих пространства
 или обои Stage 103. ISO и физическое устройство не тестировались.
+
+## Stage 118: проверка отдельных El Torito boot images
+
+Проверка ISO теперь требует ровно одну bootable Legacy BIOS-запись и одну
+bootable UEFI-запись, а затем извлекает отдельные BIOS и UEFI boot images через
+`xorriso -extract_boot_images`. Так поддерживаются и скрытые El Torito images,
+которые не имеют обычного пути в дереве ISO. Оба образа должны существовать и
+быть непустыми. Проверка IA32/x86-64 PE-архитектур EFI fallback-файлов сохранена.
+
+```bash
+bash Aurora93-PRO-X/tests/test_check_iso.sh
+bash Aurora93-PRO-X/scripts/check_iso.sh path/to/image.iso
+```
+
+Регрессионные тесты используют mock-инструменты. Только второй вызов на
+фактическом ISO проверяет реальный El Torito catalog и содержимое boot images;
+даже успешная проверка не заменяет загрузку в BIOS/UEFI и на DIGMA Citi 1804.
+
+Описание: `docs/BOOT_MATRIX_RU.md`; журнал: `STAGE118_CHANGELOG_RU.md`.
