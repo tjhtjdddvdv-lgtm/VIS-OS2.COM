@@ -4,11 +4,14 @@
 
 ## Изменения
 
-- `ceck_iso.sh` изгобы одну bootable BIOS- и одну bootable UEFI-запись.
-- Boot images извлекаются по каталогу через `xorriso -extract_boot_images`, а не по обычным ISO-путям.
-- Проверяется наличие и ненулевой размер отдельных BIOS и UEFI boot images, включая скрытые образы.
+- `check_iso.sh` требует одну bootable BIOS- и одну bootable UEFI-запись.
+- Boot images извлекаются по каталогу через `xorriso -extract_boot_images`, а не
+  по обычным ISO-путям.
+- Проверяется наличие и ненулевой размер отдельных BIOS и UEFI boot images,
+  включая скрытые образы.
 - Проверка настоящих IA32 и x86-64 EFI fallback-бинарников сохранена.
-- Добавлены отрицательные тесты для отсутствующих/пустых boot images и неbootable-записей.
+- Добавлены отрицательные тесты для отсутствующих/пустых boot images и
+  неbootable-записей.
 
 ## Проверки
 

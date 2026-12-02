@@ -277,3 +277,24 @@ bash Aurora93-PRO-X/scripts/check_iso.sh path/to/image.iso
 даже успешная проверка не заменяет загрузку в BIOS/UEFI и на DIGMA Citi 1804.
 
 Описание: `docs/BOOT_MATRIX_RU.md`; журнал: `STAGE118_CHANGELOG_RU.md`.
+
+## Stage 119: аудит сборочной среды и архитектур GRUB
+
+Перед сборкой ISO проверьте установленные инструменты, кандидаты пакетов в
+локальном APT-кэше и фактическую генерацию GRUB targets для BIOS, IA32 EFI и
+x86-64 EFI:
+
+```bash
+bash Aurora93-PRO-X/scripts/check_build_environment.sh
+bash Aurora93-PRO-X/tests/test_check_build_environment.sh
+```
+
+Скрипт ничего не устанавливает и не обновляет APT. Для IA32 и x86-64 EFI он
+создаёт временные GRUB standalone-кандидаты и проверяет PE machine format через
+`objdump`. Для BIOS проверяется только генерация core-кандидата, не готового
+El Torito image. Успешный аудит не означает, что ISO собран или загружается.
+
+Подробности: `docs/BUILD_ENVIRONMENT_RU.md`. Если IA32 target или пакет отсутствует,
+не подменяйте его x86-64 бинарником: это блокер MULTI-UEFI, который нужно решить
+до сборки.
+
